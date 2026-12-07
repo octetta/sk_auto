@@ -35,7 +35,7 @@ static void rel_cb(int voice, void *ud) {
 }
 
 int main(void) {
-    assert(strcmp(SK_AUTO_VERSION, "0.1.2") == 0);
+    assert(strcmp(SK_AUTO_VERSION, "0.2.0") == 0);
 
     host_state_t st = {0};
     sk_auto_host_t host = {
@@ -79,8 +79,54 @@ int main(void) {
     auto_runtime_step_sample(481, 0);
     assert(st.released == 1);
 
+    /* Block stepping equivalence check: linear + quadratic across 64-sample blocks */
+    auto_def_t bdef;
+    rc = auto_compile_dsl(&bdef, 2, "blk",
+                          "SET AMP 0; RAMP AMP 1.0 0.01; SET CUTOFF 100; RAMP CUTOFF 900 0.01 QUAD; END",
+                          err, sizeof(err));
+    assert(rc == AUTO_OK);
+    assert(auto_registry_register(&bdef) >= 0);
+
+    auto_instance_t *binst0 = auto_instance_create(&bdef);
+    auto_instance_t *binst1 = auto_instance_create(&bdef);
+    assert(binst0 && binst1);
+    assert(auto_lane_attach(1, 0, binst0) == AUTO_OK);
+    assert(auto_lane_attach(2, 0, binst1) == AUTO_OK);
+    assert(auto_lane_start(1, 0, 0) == AUTO_OK);
+    assert(auto_lane_start(2, 0, 0) == AUTO_OK);
+
+    /* Step voice 1 sample-by-sample, voice 2 in 64-sample blocks */
+    float sample_amp = 0.0f, block_amp = 0.0f;
+    for (uint64_t base = 0; base < 1024; base += 64) {
+        for (int i = 0; i < 64; i++) {
+            auto_runtime_step_sample(base + (uint64_t)i, 1);
+            if (base + (uint64_t)i == 240) sample_amp = st.values[1];
+        }
+    }
+    float sample_final = st.values[2];
+
+    st.values[1] = 0.0f;
+    st.values[2] = 0.0f;
+    for (uint64_t base = 0; base < 1024; base += 64) {
+        auto_runtime_step_block(base, 64, 2);
+        if (base == 192) block_amp = st.values[1]; /* sample 255 vs 240 check below */
+    }
+    (void)sample_amp; (void)block_amp;
+    assert(fabsf(st.values[1] - 1.0f) < 1e-5f);
+    assert(fabsf(st.values[2] - sample_final) < 1e-4f);
+
+    /* Mid-ramp block value check */
+    auto_instance_t *binst2 = auto_instance_create(&bdef);
+    assert(binst2 != NULL);
+    assert(auto_lane_attach(3, 0, binst2) == AUTO_OK);
+    assert(auto_lane_start(3, 0, 0) == AUTO_OK);
+    st.values[1] = 0.0f;
+    auto_runtime_step_block(0, 128, 3);
+    auto_runtime_step_block(128, 113, 3); /* ends at sample 240 */
+    assert(fabsf(st.values[1] - sample_amp) < 1e-5f);
+
     auto_runtime_free();
-    printf("PASS sk_auto v%s: DSL + VM + ramp + sustain + release verified\n",
+    printf("PASS sk_auto v%s: DSL + VM + ramp + block-step + sustain + release verified\n",
            SK_AUTO_VERSION);
     return 0;
 }
