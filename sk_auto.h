@@ -1753,11 +1753,11 @@ static inline void sk_auto__step_lane(uint64_t current_sample, int voice,
                     lane->pc++;
                 } else {
                     double start_exact = lane->exact_sample;
-                    if (start_exact + 1.0 < (double)current_sample || start_exact > (double)current_sample) {
+                    if (fabs((double)current_sample - start_exact) > 1.0) {
                         start_exact = (double)current_sample;
                     }
                     double end_exact = start_exact + dur_exact;
-                    uint64_t end_sample = (uint64_t)ceil(end_exact);
+                    uint64_t end_sample = (uint64_t)(end_exact + 0.5);
                     float start_val = get_current_dest_val(voice, (uint8_t)in->dest_op);
                     lane->active_ramp.active = true;
                     lane->active_ramp.dest_op = in->dest_op;
@@ -1785,11 +1785,11 @@ static inline void sk_auto__step_lane(uint64_t current_sample, int voice,
                         lane->pc++;
                     } else {
                         double start_exact = lane->exact_sample;
-                        if (start_exact + 1.0 < (double)current_sample || start_exact > (double)current_sample) {
+                        if (fabs((double)current_sample - start_exact) > 1.0) {
                             start_exact = (double)current_sample;
                         }
                         double end_exact = start_exact + dur_exact;
-                        lane->next_sample = (uint64_t)ceil(end_exact);
+                        lane->next_sample = (uint64_t)(end_exact + 0.5);
                         lane->exact_sample = end_exact;
                         lane->pc++;
                     }
