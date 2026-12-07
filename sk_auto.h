@@ -1,6 +1,6 @@
 /*
  * sk_auto.h — Single-header sample-accurate automation/modulation VM & DSL
- * Version: 0.1.0
+ * Version: 0.1.1
  * Repository: https://github.com/octetta/sk_auto
  * MIT License — Copyright (c) 2026 Joseph Ellis Stewart / octetta
  *
@@ -12,7 +12,7 @@
 #ifndef SK_AUTO_H
 #define SK_AUTO_H
 
-#define SK_AUTO_VERSION "0.1.0"
+#define SK_AUTO_VERSION "0.1.1"
 
 #ifndef AUTO_MAX_VOICES
 #define AUTO_MAX_VOICES 64
@@ -43,6 +43,7 @@ typedef struct {
     uint8_t       amp_dest_op;
     uint8_t       filter_freq_dest_op;
     float         sample_rate;
+    float       (*get_sample_rate)(void *user);
     uint64_t    (*get_sample_count)(void *user);
     void         *user;
 } sk_auto_host_t;
@@ -403,6 +404,10 @@ static inline float sk_auto__default_lfo_center(uint8_t d) {
     return (d == sk_auto__host.filter_freq_dest_op) ? 2500.0f : 0.5f;
 }
 static inline float sk_auto__sample_rate(void) {
+    if (sk_auto__host.get_sample_rate) {
+        float sr = sk_auto__host.get_sample_rate(sk_auto__host.user);
+        if (sr > 0.0f) return sr;
+    }
     return sk_auto__host.sample_rate > 0.0f ? sk_auto__host.sample_rate : 48000.0f;
 }
 static inline float sk_auto__get(int v, uint8_t d) {

@@ -35,7 +35,7 @@ static void rel_cb(int voice, void *ud) {
 }
 
 int main(void) {
-    assert(strcmp(SK_AUTO_VERSION, "0.1.0") == 0);
+    assert(strcmp(SK_AUTO_VERSION, "0.1.1") == 0);
 
     host_state_t st = {0};
     sk_auto_host_t host = {
