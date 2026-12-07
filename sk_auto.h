@@ -1,6 +1,6 @@
 /*
  * sk_auto.h — Single-header sample-accurate automation/modulation VM & DSL
- * Version: 0.1.1
+ * Version: 0.1.2
  * Repository: https://github.com/octetta/sk_auto
  * MIT License — Copyright (c) 2026 Joseph Ellis Stewart / octetta
  *
@@ -12,7 +12,7 @@
 #ifndef SK_AUTO_H
 #define SK_AUTO_H
 
-#define SK_AUTO_VERSION "0.1.1"
+#define SK_AUTO_VERSION "0.1.2"
 
 #ifndef AUTO_MAX_VOICES
 #define AUTO_MAX_VOICES 64
@@ -35,8 +35,9 @@ typedef struct {
     void        (*apply_dest)(int voice, uint8_t dest_op, float val, void *user);
     void        (*trigger_voice)(int voice, float velocity, void *user);
     void        (*release_voice)(int voice, void *user);
-    void        (*legacy_adsr_range)(uint8_t dest_op, float s, float *start_val,
-                                     float *peak_val, float *sustain_val, float *end_val);
+    int         (*legacy_adsr_range)(int voice, uint8_t dest_op, float s, float *start_val,
+                                     float *peak_val, float *sustain_val, float *end_val,
+                                     uint8_t *curve_out);
     float       (*default_lfo_center)(uint8_t dest_op);
     uint8_t       trigger_dest_op;
     uint8_t       release_dest_op;
@@ -1535,7 +1536,10 @@ int auto_legacy_envelope_set(int voice, int lane_idx, uint8_t dest,
     auto_curve_type_t curve = AUTO_CURVE_LINEAR;
 
     if (sk_auto__host.legacy_adsr_range) {
-        sk_auto__host.legacy_adsr_range(dest, s, &start_val, &peak_val, &sustain_val, &end_val);
+        uint8_t c = (uint8_t)curve;
+        int rc = sk_auto__host.legacy_adsr_range(voice, dest, s, &start_val, &peak_val, &sustain_val, &end_val, &c);
+        if (rc != 0) return rc;
+        curve = (auto_curve_type_t)c;
     } else {
         start_val = 0.0f; peak_val = 1.0f; sustain_val = s; end_val = 0.0f;
     }
