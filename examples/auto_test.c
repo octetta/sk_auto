@@ -35,7 +35,7 @@ static void rel_cb(int voice, void *ud) {
 }
 
 int main(void) {
-    assert(strcmp(SK_AUTO_VERSION, "0.2.0") == 0);
+    assert(strcmp(SK_AUTO_VERSION, "0.3.0") == 0);
 
     host_state_t st = {0};
     sk_auto_host_t host = {
@@ -120,13 +120,55 @@ int main(void) {
     assert(binst2 != NULL);
     assert(auto_lane_attach(3, 0, binst2) == AUTO_OK);
     assert(auto_lane_start(3, 0, 0) == AUTO_OK);
+    assert((auto_runtime_active_voice_mask() & (1ULL << 3)) != 0);
     st.values[1] = 0.0f;
     auto_runtime_step_block(0, 128, 3);
     auto_runtime_step_block(128, 113, 3); /* ends at sample 240 */
     assert(fabsf(st.values[1] - sample_amp) < 1e-5f);
 
+    /* Rate-div decimation check: div=8 still lands on exact target */
+    assert(auto_lane_set_rate_div(3, 0, 8) == AUTO_OK);
+    assert(auto_lane_start(3, 0, 0) == AUTO_OK);
+    st.values[1] = 0.0f;
+    st.values[2] = 0.0f;
+    for (uint64_t s = 0; s < 1024; s++) {
+        auto_runtime_step_sample(s, 3);
+    }
+    assert(fabsf(st.values[1] - 1.0f) < 1e-5f);
+    assert(fabsf(st.values[2] - 900.0f) < 1e-3f);
+    assert((auto_runtime_active_voice_mask() & (1ULL << 3)) == 0);
+
     auto_runtime_free();
-    printf("PASS sk_auto v%s: DSL + VM + ramp + block-step + sustain + release verified\n",
+
+    /* Sub-sample [vline~] zero-drift test at 44100 Hz (0.0025s = 110.25 samples) */
+    host.sample_rate = 44100.0f;
+    auto_set_host(&host);
+    auto_registry_init();
+    auto_runtime_init(2);
+
+    auto_def_t sdef;
+    rc = auto_compile_dsl(&sdef, 3, "sub",
+                          "SET AMP 0; RAMP AMP 1.0 0.0025; RAMP AMP 0.0 0.0025; "
+                          "RAMP AMP 1.0 0.0025; RAMP AMP 0.0 0.0025; END",
+                          err, sizeof(err));
+    assert(rc == AUTO_OK);
+    assert(auto_registry_register(&sdef) >= 0);
+    auto_instance_t *sinst = auto_instance_create(&sdef);
+    assert(sinst != NULL);
+    assert(auto_lane_attach(0, 0, sinst) == AUTO_OK);
+    assert(auto_lane_start(0, 0, 0) == AUTO_OK);
+
+    /* 4 * 110.25 = 441.00 exact samples (integer truncation would finish at 440) */
+    for (uint64_t s = 0; s < 441; s++) {
+        auto_runtime_step_sample(s, 0);
+        assert(auto_voice_has_active_lanes(0));
+    }
+    auto_runtime_step_sample(441, 0);
+    assert(fabsf(st.values[1] - 0.0f) < 1e-5f);
+    assert(!auto_voice_has_active_lanes(0));
+
+    auto_runtime_free();
+    printf("PASS sk_auto v%s: DSL + VM + sub-sample ramp + block-step + rate-div verified\n",
            SK_AUTO_VERSION);
     return 0;
 }
